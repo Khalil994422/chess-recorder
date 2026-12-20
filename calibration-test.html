@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Recorder - Board Calibration Test</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;background:#312e2b;color:#f2efe6;margin:0;padding:16px}
+  h1{font-size:20px;margin:0 0 10px}
+  .box{position:relative;background:#000;border-radius:14px;overflow:hidden;width:100%;max-width:480px;aspect-ratio:3/4}
+  video{position:absolute;inset:0;width:100%;height:100%}
+  canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  #dot{position:absolute;top:10px;left:10px;background:#c0392b;color:#fff;font-size:12px;padding:4px 8px;border-radius:12px;display:none;z-index:2}
+  button{font-size:17px;padding:12px 16px;margin:10px 8px 0 0;border:0;border-radius:12px;background:#779556;color:#fff}
+  button.grey{background:#8a8a8a}
+  .row{margin-top:12px;font-size:16px}
+  .row label{margin-right:14px}
+  #status{margin-top:12px;line-height:1.5;font-size:16px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Chess Recorder: board calibration</h1>
+<div class="box" id="box">
+  <video id="v" autoplay playsinline muted></video>
+  <canvas id="c"></canvas>
+  <span id="dot">● Camera active</span>
+</div>
+<button id="start">Start camera</button>
+<button id="stop" class="grey">Stop</button>
+<button id="reset" class="grey">Reset corners</button>
+<div class="row">Colour nearest the camera:
+  <label><input type="radio" name="side" value="white" checked> White</label>
+  <label><input type="radio" name="side" value="black"> Black</label>
+</div>
+<div id="status">Camera is off. Tap Start camera.</div>
+<script>
+const v=document.getElementById('v'),c=document.getElementById('c'),ctx=c.getContext('2d');
+const box=document.getElementById('box'),dot=document.getElementById('dot'),st=document.getElementById('status');
+let stream=null,corners=[],dragIdx=-1;
+const names=['1 of 4: the NEAR-LEFT corner of the squares','2 of 4: the NEAR-RIGHT corner','3 of 4: the FAR-RIGHT corner','4 of 4: the FAR-LEFT corner'];
+function say(t){st.textContent=t}
+function prompt(){
+  if(!stream){return}
+  if(corners.length<4){say('Tap corner '+names[corners.length]+'.\n(Corners of the 64 squares, not the outer frame.)')}
+  else{say('Grid is drawn. Drag the dots to fine-tune.\nDark green squares should sit on your real dark squares.')}
+}
+function side(){return document.querySelector('input[name=side]:checked').value}
+
+function squareToQuad(p){
+  const [x0,y0]=p[0],[x1,y1]=p[1],[x2,y2]=p[2],[x3,y3]=p[3];
+  const dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3,dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;
+  let a,b,cc,d,e,f,g,h;
+  if(Math.abs(dx3)<1e-9&&Math.abs(dy3)<1e-9){a=x1-x0;b=x3-x0;cc=x0;d=y1-y0;e=y3-y0;f=y0;g=0;h=0}
+  else{
+    const den=dx1*dy2-dx2*dy1;
+    g=(dx3*dy2-dx2*dy3)/den;h=(dx1*dy3-dx3*dy1)/den;
+    a=x1-x0+g*x1;b=x3-x0+h*x3;cc=x0;d=y1-y0+g*y1;e=y3-y0+h*y3;f=y0;
+  }
+  return (u,vv)=>{const w=g*u+h*vv+1;return [(a*u+b*vv+cc)/w,(d*u+e*vv+f)/w]};
+}
+
+function resize(){
+  const r=box.getBoundingClientRect(),dpr=window.devicePixelRatio||1;
+  c.width=Math.round(r.width*dpr);c.height=Math.round(r.height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);draw();
+}
+new ResizeObserver(resize).observe(box);
+
+function draw(){
+  const r=box.getBoundingClientRect();
+  ctx.clearRect(0,0,r.width,r.height);
+  corners.forEach((p,i)=>{
+    ctx.beginPath();ctx.arc(p[0],p[1],11,0,7);
+    ctx.fillStyle='rgba(255,200,0,.85)';ctx.fill();
+    ctx.fillStyle='#000';ctx.font='bold 12px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(i+1,p[0],p[1]);
+  });
+  if(corners.length<4)return;
+  const m=squareToQuad(corners),white=side()==='white';
+  for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+    const fi=white?i:7-i, ri=white?j:7-j;
+    const q=[m(i/8,j/8),m((i+1)/8,j/8),m((i+1)/8,(j+1)/8),m(i/8,(j+1)/8)];
+    if((fi+ri)%2===0){
+      ctx.beginPath();ctx.moveTo(q[0][0],q[0][1]);
+      for(let k=1;k<4;k++)ctx.lineTo(q[k][0],q[k][1]);
+      ctx.closePath();ctx.fillStyle='rgba(60,140,60,.35)';ctx.fill();
+    }
+    const ctr=m((i+.5)/8,(j+.5)/8);
+    ctx.fillStyle='#fff';ctx.font='11px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('abcdefgh'[fi]+(ri+1),ctr[0],ctr[1]);
+  }
+  ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1.5;
+  for(let k=0;k<=8;k++){
+    let a=m(k/8,0),b=m(k/8,1);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+    a=m(0,k/8);b=m(1,k/8);ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();
+  }
+}
+
+function pos(e){const r=c.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top]}
+c.addEventListener('pointerdown',e=>{
+  if(!stream)return;
+  const p=pos(e);
+  if(corners.length<4){corners.push(p);prompt();draw();return}
+  let best=-1,bd=40;
+  corners.forEach((q,i)=>{const d=Math.hypot(q[0]-p[0],q[1]-p[1]);if(d<bd){bd=d;best=i}});
+  dragIdx=best;if(best>=0)c.setPointerCapture(e.pointerId);
+});
+c.addEventListener('pointermove',e=>{if(dragIdx>=0){corners[dragIdx]=pos(e);draw()}});
+c.addEventListener('pointerup',()=>{dragIdx=-1});
+c.addEventListener('pointercancel',()=>{dragIdx=-1});
+document.querySelectorAll('input[name=side]').forEach(r=>r.addEventListener('change',draw));
+
+function stopCam(msg){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  v.srcObject=null;dot.style.display='none';say(msg||'Camera is off.');
+}
+document.getElementById('start').onclick=async()=>{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This browser cannot access the camera here.');return}
+  try{
+    stopCam('Asking for permission...');
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    v.srcObject=stream;await v.play();dot.style.display='block';
+    if(v.videoWidth&&v.videoHeight){box.style.aspectRatio=v.videoWidth+' / '+v.videoHeight}
+    corners=[];resize();prompt();
+  }catch(e){say('Camera failed.\nReason: '+e.name+'\n'+e.message)}
+};
+document.getElementById('stop').onclick=()=>stopCam('Camera stopped.');
+document.getElementById('reset').onclick=()=>{corners=[];draw();prompt()};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)stopCam('Camera switched off because the page was hidden.')});
+</script>
+</body>
+</html>
