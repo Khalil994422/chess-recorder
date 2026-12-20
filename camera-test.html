@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess Recorder - Camera Test</title>
+<style>
+  body{font-family:-apple-system,system-ui,sans-serif;background:#312e2b;color:#f2efe6;margin:0;padding:16px}
+  h1{font-size:20px;margin:0 0 12px}
+  .box{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:3/4;max-width:480px}
+  video{width:100%;height:100%;object-fit:cover}
+  #dot{position:absolute;top:10px;left:10px;background:#c0392b;color:#fff;font-size:12px;padding:4px 8px;border-radius:12px;display:none}
+  button{font-size:18px;padding:14px 20px;margin:12px 8px 0 0;border:0;border-radius:12px;background:#779556;color:#fff}
+  button.stop{background:#8a8a8a}
+  #status{margin-top:14px;line-height:1.5;font-size:15px;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<h1>Chess Recorder: camera test</h1>
+<div class="box"><video id="v" autoplay playsinline muted></video><span id="dot">● Camera active</span></div>
+<button id="start">Start camera</button>
+<button id="stop" class="stop">Stop camera</button>
+<div id="status">Camera is off. Tap Start camera.</div>
+<script>
+const v=document.getElementById('v'),dot=document.getElementById('dot'),st=document.getElementById('status');
+let stream=null;
+function say(t){st.textContent=t}
+function stopCam(msg){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
+  v.srcObject=null;dot.style.display='none';
+  say(msg||'Camera is off.');
+}
+document.getElementById('start').onclick=async()=>{
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){say('This browser cannot access the camera here.');return}
+  try{
+    stopCam('Asking for permission...');
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});
+    v.srcObject=stream;await v.play();dot.style.display='block';
+    const tr=stream.getVideoTracks()[0],s=tr.getSettings();
+    say('Camera is ON.\nName: '+(tr.label||'unknown')+'\nFacing: '+(s.facingMode||'not reported')+'\nSize: '+(s.width||'?')+' x '+(s.height||'?'));
+  }catch(e){say('Camera failed.\nReason: '+e.name+'\n'+e.message)}
+};
+document.getElementById('stop').onclick=()=>stopCam('Camera stopped.');
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream)stopCam('Camera switched off because the page was hidden.')});
+</script>
+</body>
+</html>
