@@ -318,6 +318,8 @@ dialog[open]{animation:up .5s var(--ease)}@keyframes up{from{transform:translate
  <h2 class="gh">Analysis</h2>
  <div class="group"><div class="fld"><span id="oDl">Time spent on each move</span><div class="seg" id="oD" role="group" aria-labelledby="oDl"><button data-v="150">Quick</button><button data-v="400">Normal</button><button data-v="1200">Deep</button></div></div></div>
  <p class="foot" id="oE"></p>
+ <h2 class="gh">Offline</h2>
+ <p class="foot" id="oN" role="status"></p>
  <h2 class="gh">Backup</h2>
  <div class="group"><button class="line" id="oB">Save a Backup File<svg class="ic"><use href="#i-next"/></svg></button><button class="line" id="oR">Restore from a Backup<svg class="ic"><use href="#i-next"/></svg></button></div>
  <p class="foot">Games are stored only on this iPhone. Safari can erase them if you do not open the app for a while. Adding it to the Home Screen protects them, and a backup file is safest.</p>
@@ -1782,7 +1784,7 @@ return {grayBlur,peaks,findGrids,trim,gridToH,plausible,fitsBoard:fits,quickRays
 (()=>{
 const $=id=>document.getElementById(id),el=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const VERSION='4.0';
+const VERSION='4.1';
 /* ---------- storage ---------- */
 const db={get(k,d){try{const v=localStorage.getItem('cr.'+k);return v?JSON.parse(v):d}catch(e){return d}},
 set(k,v){try{localStorage.setItem('cr.'+k,JSON.stringify(v));return true}catch(e){toast('The iPhone could not save. Free some space or save a backup.');return false}},
@@ -1894,7 +1896,7 @@ const v=db.get('live',null);$('hRes').hidden=!v;if(v)$('hRes').innerHTML=`<span>
 $('hero').onclick=()=>{if(HG)review(HG===SHOW?{...SHOW,demo:1}:HG)};
 $('tbH').onclick=()=>cur==='home'?scrollTo({top:0,behavior:'smooth'}):home();
 $('oT').onclick=()=>$('dTip').showModal();$('mTip').onclick=()=>{$('dMore').close();$('dTip').showModal()};$('ver').textContent='Version '+VERSION+'.';
-$('hSet').onclick=()=>{seg('oS',set.say);seg('oD',set.depth);$('oA').checked=set.ask;$('mRead').checked=!!set.read;$('oE').textContent=Eng.label();show('set')};
+$('hSet').onclick=()=>{seg('oS',set.say);seg('oD',set.depth);$('oA').checked=set.ask;$('mRead').checked=!!set.read;$('oE').textContent=Eng.label();offline();show('set')};
 const seg=(id,v)=>$(id).querySelectorAll('button').forEach(b=>b.classList.toggle('on',(b.dataset.v??b.dataset.r)===v));
 $('oS').onclick=e=>{const v=e.target.dataset.v;if(!v)return;e.preventDefault();set.say=v;seg('oS',v);db.set('set',set);wakeAudio();if(v==='voice')speak('Knight F 3');else if(v==='tick')tick()};
 $('oD').onclick=e=>{const v=e.target.dataset.v;if(!v)return;e.preventDefault();set.depth=v;seg('oD',v);db.set('set',set)};
@@ -2201,7 +2203,7 @@ function clockPause(p){if(!ck||ck.paused===p)return;if(p){for(const s of ['w','b
 const Eng=(()=>{
 const URL1='https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js',SRI='sha512-pozZFzL769pqpikSBj51MSntgI9zZYOpmH2EPlr9H2cYUQC8AG5IQkRAkBWZseEab7mjeYnY2J5LrIdA9Wd6yg==';
 let w=null,kind='',on=null,starting=null;
-const label=()=>kind==='sf'?'Engine in use: Stockfish 10.':kind==='own'?'Engine in use: the built-in one. Stockfish could not be loaded.':'Stockfish is loaded the first time you analyse a game.';
+const label=()=>kind==='sf'?'Engine in use: Stockfish 10.':kind==='own'?'Engine in use: the built-in one. Stockfish could not be loaded.':'Stockfish starts when you analyse a game.';
 const boot=(src,ms)=>new Promise((ok,no)=>{let u,wk;const end=e=>{clearTimeout(t);e?(wk&&wk.terminate(),no(e)):ok(wk)},t=setTimeout(()=>end(new Error('slow')),ms);
 try{u=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));wk=new Worker(u);wk.onerror=e=>end(new Error(e.message||'worker'));wk.onmessage=e=>{if(String(e.data).includes('uciok'))end()};wk.postMessage('uci')}catch(e){end(e)}});
 async function text(){
@@ -2219,7 +2221,7 @@ const t=setTimeout(()=>{on=null;if(w){w.terminate();w=null;kind=''}no(new Error(
 on=l=>{const m=/\bscore (cp|mate) (-?\d+)/.exec(l);if(m&&!/bound/.test(l)&&/ pv /.test(l)){const k=+m[2]*sd;r=m[1]==='mate'?{mate:k}:{cp:k};r.line=l.split(' pv ')[1].trim().split(/\s+/).slice(0,8);const d=/\bdepth (\d+)/.exec(l);r.d=d?+d[1]:0}
 const b=/^bestmove (\S+)/.exec(l);if(b){clearTimeout(t);on=null;if(b[1]!=='(none)')r.best=b[1];if(r.line&&r.line[0]!==r.best)r.line=[r.best];ok(r)}};
 w.postMessage('position fen '+Core.toFen(p));w.postMessage('go movetime '+ms)})}
-return {start,ask,label,kind:()=>kind,stop(){if(w){w.terminate();w=null;kind='';on=null}}};
+return {start,ask,label,fetch:text,saved:async()=>{try{return !!await (await caches.open('cr-engine')).match(URL1)}catch(e){return false}},kind:()=>kind,stop(){if(w){w.terminate();w=null;kind='';on=null}}};
 })();
 /* ---------- review ---------- */
 let R=null,job=0;
@@ -2305,6 +2307,14 @@ if(have.has(g.ucis.join()+'|'+g.date+'|'+g.white))continue;if(x.bad)cut++;const 
 db.set('games',games);document.querySelectorAll('dialog[open]').forEach(d=>d.close());home();toast(n?(n===1?'1 game added':n+' games added')+(cut?'. '+cut+' stopped early at a move that is not legal.':''):'Those games are already here');
 }
 addEventListener('resize',()=>{if(cur==='rec'&&G){overlay();draw()}});
+/* ---------- working without a connection: sw.js keeps the app, the engine keeps its own copy ---------- */
+async function offline(){
+let a=false;try{a=!!(await (await caches.open('cr-app')).match(new URL('./',location).href))}catch(e){}const b=await Eng.saved();
+$('oN').textContent=a&&b?'Ready. The app and Stockfish are saved on this phone and work without internet.':a?'The app is saved on this phone and works without internet. Stockfish is not saved yet, so offline analysis uses the simpler built-in engine.':'Not saved yet. Keep the app open for a moment with internet.';
+}
+if('serviceWorker' in navigator&&location.protocol==='https:'||/^(localhost|127\.)/.test(location.hostname))addEventListener('load',async()=>{
+try{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;await offline()}catch(e){log.push('offline '+e.message)}
+setTimeout(async()=>{try{if(navigator.onLine&&!await Eng.saved())await Eng.fetch()}catch(e){}offline()},4000)});
 window.CR={ask:askMove,act,get eye(){return eye},get G(){return G},get R(){return R},get view(){return view},get games(){return games},Eng}; /* for testing */
 home();
 })();
